@@ -55,15 +55,13 @@ The system lets a library manage its physical catalog and book loans:
 
 ## Responsibilities and contributions
 
-> Proposed distribution — each member must confirm it and push their own commits as evidence of contribution.
-
-| Member | Responsibilities |
-|--------|------------------|
-| Diego Antúnez Ramírez | Project lead, repository setup, backend architecture, AdonisJS API integration. |
-| Karen Vazquez | Flutter client: screens, navigation and API client (`lib/`). |
-| Cristian Arturo Vargas Perez | Database design (ERD), MySQL configuration, migrations and seeders. |
-| Daniel Aurelio Villarreal Gallegos | Open Library service, validators and REST endpoints for books and loans. |
-| Natalia Niebla Rosales | Testing (Japa / Flutter test), verification cases, README and screenshots. |
+| Member | Role | Responsibilities | Main contributions |
+|--------|------|------------------|--------------------|
+| Diego Antúnez Ramírez | Project lead and backend architect | Planning, task assignment, Git workflow and branch strategy, layered architecture of the API, integration between frontend and backend. | Repository setup and `.gitignore`; AdonisJS starter configuration; `start/routes.ts`; `library_controller.ts`; CORS and environment configuration; final integration and code review. |
+| Karen Vazquez | Frontend developer | Flutter user interface, navigation between sections, user feedback (progress and errors), role-based visibility of actions. | `lib/main.dart`; `lib/features/library_page.dart` (login/register, catalog, history, requests, users, dashboard, book dialog); Material 3 theme. |
+| Cristian Arturo Vargas Perez | Database designer | Entity–relationship model, data types, keys and cardinalities, MySQL setup, referential integrity and indexes. | ERD; `database/setup.sql`; migration `create_library_tables`; models `book.ts` and `loan.ts`; `demo_seeder.ts`; `library_queries.ts`. |
+| Daniel Aurelio Villarreal Gallegos | Backend developer – integrations and business rules | Open Library consumption (cache, timeouts, rate spacing), loan workflow and inventory control, input validation. | `open_library_service.ts`; `loan_service.ts` (transactions and row locks); `validators/library.ts`; book import and loan endpoints; Flutter HTTP client `lib/core/api.dart`. |
+| Natalia Niebla Rosales | QA and documentation | Test plan and verification cases, automated tests, functional testing of both roles, technical documentation and evidence. | `tests/unit/open_library.spec.ts`; `test/api_test.dart`; verification table; screenshots; `README.md` (installation, API endpoints, conclusions). |
 
 ## Technologies
 

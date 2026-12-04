@@ -12,7 +12,7 @@ Flutter client + AdonisJS 6 REST API + MySQL + Open Library API, delivered as a 
 ## Constraints
 - No real secrets committed; `.env` stays local; demo credentials are local-only test values from the guide.
 - Flutter SDK is not installed on this machine: Flutter code cannot be compiled or tested here.
-- Team: Diego Antúnez Ramírez, Karen Vazquez, Cristian Arturo Vargas Perez, Daniel Aurelio Villarreal Gallegos, Natalia Niebla Rosales. Responsibilities in README are a proposed split, to be confirmed by the team.
+- Team: Diego Antúnez Ramírez, Karen Vazquez, Cristian Arturo Vargas Perez, Daniel Aurelio Villarreal Gallegos, Natalia Niebla Rosales. Responsibilities in README assigned by the team lead.
 - Commits are authored only by the local git identity; each member must push their own commits as contribution evidence (never fabricate authorship).
 
 ## TDD
