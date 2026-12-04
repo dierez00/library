@@ -31,9 +31,9 @@ Mode: off (no project/session configuration enables it). Functional checks: `nod
 
 ## Progress / evidence
 - T1/T2: commit 6eb5159. `npm run typecheck`, `npm run lint`, `node ace test` (1 passed), `migration:run`, `db:seed` OK on MySQL 8.4 (Docker). All section-07 verification cases observed with expected codes.
-- T3: commit c0ccf56. NOT compiled: Flutter SDK unavailable on this machine; `flutter analyze` / `flutter test` pending.
-- T4: README, database/setup.sql, docs/screenshots (screenshots pending; need a running Flutter app).
+- T3: commit c0ccf56 + platform commit. Flutter 3.50.1 installed in ~/development/flutter: `flutter analyze` 0 errors (2 deprecation infos on material.dart import), `flutter test` 2 passed; web app run and exercised in browser.
+- T4: README, database/setup.sql, 8 screenshots in docs/screenshots captured from the running web app.
 - Engram mirror: pending.
 
 ## Next step
-Install Flutter, run `flutter create .`, `flutter analyze`, `flutter test`, take the 6 screenshots, then push and open a PR to main.
+Team members push their own commits; push branch and open a PR to main (user decision). Android platform folder not generated (Android SDK not installed).

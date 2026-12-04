@@ -217,11 +217,17 @@ DB_DATABASE=digital_library
 
 ### 3. Frontend
 
-The repository contains the Flutter source files. Generate the platform folders once (this keeps existing files):
+The repository includes the `web/` platform. To also target Android, generate its folder once (existing files are kept):
 
 ```bash
 cd digital_library
-flutter create . --project-name digital_library --platforms=web,android
+flutter create . --project-name digital_library --platforms=android
+```
+
+Install dependencies:
+
+```bash
+cd digital_library
 flutter pub get
 ```
 
@@ -317,6 +323,12 @@ cd digital_library
 flutter run -d chrome --web-port=8080
 ```
 
+Without Chrome installed, serve it and open `http://localhost:8080` in any browser:
+
+```bash
+flutter run -d web-server --web-port=8080
+```
+
 **Frontend – Android emulator:**
 
 ```bash
@@ -348,16 +360,18 @@ API verification cases (executed against MySQL 8.4 with the demo seed):
 
 ## Screenshots
 
-Save the captures in `docs/screenshots/` with these names:
+Captured from the Flutter Web build (`flutter run -d web-server --web-port=8080`) against the local API and MySQL with the demo seed.
 
-| Screen | File |
-|--------|------|
-| Login / register | ![Login](docs/screenshots/01-login.png) |
-| Student catalog | ![Catalog](docs/screenshots/02-catalog.png) |
-| Open Library search | ![Search](docs/screenshots/03-search.png) |
-| Student loan history | ![History](docs/screenshots/04-history.png) |
-| Admin loan requests | ![Requests](docs/screenshots/05-requests.png) |
-| Admin dashboard | ![Dashboard](docs/screenshots/06-dashboard.png) |
+| Screen | Capture |
+|--------|---------|
+| Login | ![Login](docs/screenshots/01-login.jpg) |
+| Student catalog (local inventory with Open Library cover) | ![Catalog](docs/screenshots/02-catalog.jpg) |
+| Student Open Library search | ![Search](docs/screenshots/03-search.jpg) |
+| Student loan history | ![History](docs/screenshots/04-history.jpg) |
+| Administrator catalog with edit actions | ![Admin catalog](docs/screenshots/05-admin-catalog.jpg) |
+| Administrator loan requests (approve / reject / return) | ![Requests](docs/screenshots/06-requests.jpg) |
+| Administrator dashboard | ![Dashboard](docs/screenshots/07-dashboard.jpg) |
+| Administrator Open Library import | ![Import](docs/screenshots/08-admin-import.jpg) |
 
 ## Conclusions
 
