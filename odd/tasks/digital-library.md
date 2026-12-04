@@ -19,10 +19,10 @@ Flutter client + AdonisJS 6 REST API + MySQL + Open Library API, delivered as a 
 Mode: off (no project/session configuration enables it). Functional checks: `node ace test`, `npm run typecheck`, `npm run lint`, manual API checks against MySQL in Docker.
 
 ## Tasks
-- [ ] T1 Scaffold AdonisJS API starter and add custom backend files
-- [ ] T2 Verify backend against MySQL (migrations, seed, routes, endpoint checks, tests)
-- [ ] T3 Add Flutter client source (lib, test, pubspec, debug manifest)
-- [ ] T4 README.md, .gitignore, .env.example, screenshots folder
+- [x] T1 Scaffold AdonisJS API starter and add custom backend files
+- [x] T2 Verify backend against MySQL (migrations, seed, routes, endpoint checks, tests)
+- [x] T3 Add Flutter client source (lib, test, pubspec, debug manifest)
+- [x] T4 README.md, .gitignore, .env.example, screenshots folder
 
 ## Acceptance criteria
 - Backend builds, typechecks, migrates, seeds and answers the section-07 verification table.
@@ -30,4 +30,10 @@ Mode: off (no project/session configuration enables it). Functional checks: `nod
 - README contains every section required by the assignment.
 
 ## Progress / evidence
-(pending)
+- T1/T2: commit 6eb5159. `npm run typecheck`, `npm run lint`, `node ace test` (1 passed), `migration:run`, `db:seed` OK on MySQL 8.4 (Docker). All section-07 verification cases observed with expected codes.
+- T3: commit c0ccf56. NOT compiled: Flutter SDK unavailable on this machine; `flutter analyze` / `flutter test` pending.
+- T4: README, database/setup.sql, docs/screenshots (screenshots pending; need a running Flutter app).
+- Engram mirror: pending.
+
+## Next step
+Install Flutter, run `flutter create .`, `flutter analyze`, `flutter test`, take the 6 screenshots, then push and open a PR to main.

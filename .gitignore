@@ -21,3 +21,6 @@ digital_library/build/
 .idea/
 .vscode/
 .DS_Store
+
+# Local agent tooling
+.atl/

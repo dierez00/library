@@ -1,0 +1,380 @@
+# Digital Library Management System
+
+A full-stack library management system built with **Flutter** (client), **AdonisJS 6 + TypeScript** (REST API), **MySQL** (local inventory and loans) and the **Open Library API** (bibliographic metadata and covers).
+
+Developed for *Practice II – Digital Library Management System* (SMART Device Study Guide, Third Partial).
+
+---
+
+## Table of contents
+
+1. [General description](#general-description)
+2. [Objectives](#objectives)
+3. [Team members](#team-members)
+4. [Responsibilities and contributions](#responsibilities-and-contributions)
+5. [Technologies](#technologies)
+6. [Architecture and project structure](#architecture-and-project-structure)
+7. [Main functionalities](#main-functionalities)
+8. [Installation and configuration](#installation-and-configuration)
+9. [Database configuration](#database-configuration)
+10. [REST API endpoints](#rest-api-endpoints)
+11. [Running the backend and frontend](#running-the-backend-and-frontend)
+12. [Testing and verification](#testing-and-verification)
+13. [Screenshots](#screenshots)
+14. [Conclusions](#conclusions)
+15. [References](#references)
+
+---
+
+## General description
+
+The system lets a library manage its physical catalog and book loans:
+
+- **Students** register, sign in, browse the local catalog, search Open Library, request loans and review their own loan history.
+- **Administrators** create, edit and import books from Open Library, review users, approve or reject loan requests, register returns and read general statistics.
+- **Open Library** is an external, read-only system that supplies titles, authors and cover images. Local inventory (copies) and loans always live in MySQL.
+
+## Objectives
+
+- Build a client–server application with a clear separation between frontend and backend.
+- Expose a secure REST API with token authentication and role-based authorization (student / administrator).
+- Persist users, books and loans in a relational MySQL database through versioned migrations.
+- Consume a real public API (Open Library) with validation, caching, timeouts and controlled errors.
+- Guarantee inventory consistency: a book can never have more approved loans than copies.
+- Practice a layered architecture (routes → middleware → controller → validators → services → queries/models).
+
+## Team members
+
+| Full name |
+|-----------|
+| Diego Antúnez Ramírez |
+| Karen Vazquez |
+| Cristian Arturo Vargas Perez |
+| Daniel Aurelio Villarreal Gallegos |
+| Natalia Niebla Rosales |
+
+## Responsibilities and contributions
+
+> Proposed distribution — each member must confirm it and push their own commits as evidence of contribution.
+
+| Member | Responsibilities |
+|--------|------------------|
+| Diego Antúnez Ramírez | Project lead, repository setup, backend architecture, AdonisJS API integration. |
+| Karen Vazquez | Flutter client: screens, navigation and API client (`lib/`). |
+| Cristian Arturo Vargas Perez | Database design (ERD), MySQL configuration, migrations and seeders. |
+| Daniel Aurelio Villarreal Gallegos | Open Library service, validators and REST endpoints for books and loans. |
+| Natalia Niebla Rosales | Testing (Japa / Flutter test), verification cases, README and screenshots. |
+
+## Technologies
+
+| Layer | Technology |
+|-------|-----------|
+| Frontend | Flutter 3, Dart 3, `http` package, Material 3 |
+| Backend | Node.js 22, AdonisJS 6, TypeScript 5 |
+| Validation | VineJS |
+| ORM / Query builder | Lucid (Knex) |
+| Authentication | `@adonisjs/auth` opaque access tokens (Bearer) |
+| Database | MySQL 8 |
+| External API | [Open Library Search API](https://openlibrary.org/dev/docs/api/search) and Covers API |
+| Testing | Japa (backend), `flutter_test` (frontend) |
+| Tooling | ESLint, Prettier, Git |
+
+## Architecture and project structure
+
+```mermaid
+flowchart TD
+  A[Flutter client] --> B[REST API routes /api]
+  B --> C[Auth middleware - Bearer token]
+  C --> D[Controller + Vine validation]
+  D --> E[Services]
+  E --> F[Queries and Lucid models]
+  F --> G[(MySQL)]
+  E --> H[Open Library API]
+```
+
+Each layer has one responsibility:
+
+- **Routes** (`start/routes.ts`) map HTTP verbs and paths to controller actions.
+- **Middleware** (`middleware.auth()`) rejects requests without a valid token (401).
+- **Controller** (`library_controller.ts`) checks the role, validates input and maps domain errors to HTTP codes.
+- **Validators** (`validators/library.ts`) reject invalid bodies and queries with 422.
+- **Services** hold business rules: `loan_service.ts` (transactions, row locks, state transitions) and `open_library_service.ts` (external calls, cache, rate spacing, timeouts).
+- **Queries / Models** encapsulate database access.
+
+### Directory tree
+
+```text
+.
+├── README.md
+├── .gitignore
+├── database/
+│   └── setup.sql                      # MySQL database + dedicated user
+├── docs/screenshots/                  # Application screenshots
+├── digital_library_api/               # Backend (AdonisJS 6)
+│   ├── app/
+│   │   ├── controllers/library_controller.ts
+│   │   ├── middleware/auth_middleware.ts
+│   │   ├── models/{user,book,loan}.ts
+│   │   ├── queries/library_queries.ts
+│   │   ├── services/{open_library_service,loan_service}.ts
+│   │   └── validators/library.ts
+│   ├── config/{cors,database,auth}.ts
+│   ├── database/
+│   │   ├── migrations/                # users, access tokens, library tables
+│   │   └── seeders/demo_seeder.ts
+│   ├── start/{routes,kernel,env}.ts
+│   ├── tests/unit/open_library.spec.ts
+│   └── .env.example
+└── digital_library/                   # Frontend (Flutter)
+    ├── lib/
+    │   ├── core/api.dart              # HTTP client + token
+    │   ├── features/library_page.dart # UI and flows
+    │   └── main.dart
+    ├── test/api_test.dart
+    ├── android/app/src/debug/AndroidManifest.xml
+    └── pubspec.yaml
+```
+
+### Entity–relationship diagram
+
+```mermaid
+erDiagram
+  USERS ||--o{ LOANS : requests
+  BOOKS ||--o{ LOANS : has
+  USERS ||--o{ AUTH_ACCESS_TOKENS : owns
+  USERS {
+    int id PK
+    varchar full_name
+    varchar email UK
+    varchar password "scrypt hash"
+    varchar role "student | admin"
+  }
+  BOOKS {
+    int id PK
+    varchar title
+    varchar author
+    varchar external_key UK "Open Library /works/OL...W"
+    varchar cover_url
+    int copies "unsigned"
+  }
+  LOANS {
+    int id PK
+    int user_id FK
+    int book_id FK
+    enum status "pending | approved | rejected | returned"
+    timestamp due_at
+    timestamp returned_at
+  }
+```
+
+Copies are interchangeable and tracked as a quantity. Approving a loan locks the book row (`SELECT ... FOR UPDATE`) inside a transaction and compares approved loans against `copies`, so concurrent approvals cannot overbook.
+
+## Main functionalities
+
+- Student registration, login and logout with access tokens.
+- Role-based access control enforced on the server (the UI only hides buttons).
+- Local catalog listing, detail, creation and editing (administrator).
+- Open Library search with normalized results and cover images; 5-minute cache, 8-second timeout and request spacing.
+- Import a book from Open Library into the local catalog, rejecting duplicates (409).
+- Loan workflow: request → approve / reject → return, with a 14-day due date.
+- Duplicate-request protection (409) and inventory protection (409 *No copies available*).
+- Personal loan history for students; global loan list, users list and dashboard for administrators.
+
+## Installation and configuration
+
+### Prerequisites
+
+- Node.js 22+ and npm
+- MySQL 8 (local install or Docker)
+- Flutter SDK 3.24+ (includes Dart)
+- Git
+
+### 1. Clone the repository
+
+```bash
+git clone git@github.com:dierez00/library.git
+cd library
+```
+
+### 2. Backend
+
+```bash
+cd digital_library_api
+npm install
+cp .env.example .env
+node ace generate:key
+```
+
+Edit `.env` with your local MySQL credentials (never commit this file):
+
+```dotenv
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=library_app
+DB_PASSWORD=<your-local-password>
+DB_DATABASE=digital_library
+```
+
+### 3. Frontend
+
+The repository contains the Flutter source files. Generate the platform folders once (this keeps existing files):
+
+```bash
+cd digital_library
+flutter create . --project-name digital_library --platforms=web,android
+flutter pub get
+```
+
+## Database configuration
+
+**Option A – local MySQL.** Run the script as an administrator after changing the password:
+
+```bash
+mysql -u root -p < database/setup.sql
+```
+
+**Option B – Docker.**
+
+```bash
+docker run -d --name digital_library_mysql \
+  -e MYSQL_ROOT_PASSWORD=<root-password> \
+  -e MYSQL_DATABASE=digital_library \
+  -e MYSQL_USER=library_app \
+  -e MYSQL_PASSWORD=<your-local-password> \
+  -p 127.0.0.1:3306:3306 mysql:8.4
+```
+
+Then create the tables and demo data:
+
+```bash
+cd digital_library_api
+node ace migration:run
+node ace db:seed
+```
+
+Migrations, in order:
+
+1. `create_users_table` (starter)
+2. `create_access_tokens_table` (starter)
+3. `create_library_tables` — adds `users.role` (default `student`), `books` and `loans` with foreign keys and indexes.
+
+Local-only demo accounts created by the seeder (refused when `NODE_ENV=production`):
+
+| Role | Email | Password |
+|------|-------|----------|
+| Administrator | admin@library.test | DemoAdmin123! |
+| Student | student@library.test | DemoStudent123! |
+
+## REST API endpoints
+
+Base URL: `http://localhost:3333/api`. Private routes require `Authorization: Bearer <token>`.
+
+| Method | Endpoint | Purpose | Role |
+|--------|----------|---------|------|
+| POST | `/auth/register` | Register a student account | Public |
+| POST | `/auth/login` | Sign in and receive an access token | Public |
+| POST | `/auth/logout` | Revoke the current token | Authenticated |
+| GET | `/users/me` | Current user profile | Authenticated |
+| GET | `/users` | List users | Administrator |
+| GET | `/books` | List local catalog (max 200) | Authenticated |
+| GET | `/books/:id` | Book detail | Authenticated |
+| POST | `/books` | Create a book | Administrator |
+| PATCH | `/books/:id` | Edit a book (copies ≥ active loans) | Administrator |
+| GET | `/external-books/search?q=` | Search Open Library | Authenticated |
+| POST | `/books/import` | Import an Open Library work (`key`, `copies`) | Administrator |
+| POST | `/loans` | Request a loan (`bookId`) | Student |
+| GET | `/loans/me` | Own loan history | Student |
+| GET | `/loans` | All loans | Administrator |
+| PATCH | `/loans/:id/approve` | Approve a pending loan | Administrator |
+| PATCH | `/loans/:id/reject` | Reject a pending loan | Administrator |
+| POST | `/loans/:id/return` | Register a return | Administrator |
+| GET | `/dashboard` | Totals of books, users and loans by status | Administrator |
+
+Example:
+
+```bash
+curl -X POST http://localhost:3333/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"student@library.test","password":"DemoStudent123!"}'
+```
+
+Error codes: `401` missing/invalid token · `403` wrong role · `404` not found · `409` duplicate or no copies · `422` validation · `503` Open Library unavailable.
+
+## Running the backend and frontend
+
+**Backend** (http://localhost:3333):
+
+```bash
+cd digital_library_api
+node ace list:routes
+npm run dev
+```
+
+**Frontend – web** (CORS allows `http://localhost:8080`):
+
+```bash
+cd digital_library
+flutter run -d chrome --web-port=8080
+```
+
+**Frontend – Android emulator:**
+
+```bash
+flutter run --dart-define=API_URL=http://10.0.2.2:3333/api
+```
+
+Cleartext HTTP is enabled only in the debug Android manifest; use HTTPS for deployment.
+
+## Testing and verification
+
+```bash
+cd digital_library_api && npm test && npm run typecheck && npm run lint
+cd digital_library && flutter analyze && flutter test
+```
+
+API verification cases (executed against MySQL 8.4 with the demo seed):
+
+| Test | Input | Expected | Observed |
+|------|-------|----------|----------|
+| Login | Valid demo credentials | Token and profile | 200, profile with role |
+| Authorization | Student `POST /books` | 403 | 403 *Administrator required* |
+| External search | `q=the hobbit` | Normalized metadata or 503 | 200, list with covers |
+| Import duplicate | Same Open Library key twice | 201 then 409 | 201, 409 *Book already imported* |
+| Duplicate request | Same student and book twice | 409 | 201, 409 *Active request already exists* |
+| Inventory | Approve 2 loans for a 1-copy book | 200 then 409 | 200, 409 *No copies available* |
+| Return | Approved loan | Returned and capacity freed | 200 returned; next approval 200 |
+| Privacy | Student `GET /loans` | 403 | 403 |
+| Logout | `POST /auth/logout`, then `/users/me` | 204 then 401 | 204, 401 |
+
+## Screenshots
+
+Save the captures in `docs/screenshots/` with these names:
+
+| Screen | File |
+|--------|------|
+| Login / register | ![Login](docs/screenshots/01-login.png) |
+| Student catalog | ![Catalog](docs/screenshots/02-catalog.png) |
+| Open Library search | ![Search](docs/screenshots/03-search.png) |
+| Student loan history | ![History](docs/screenshots/04-history.png) |
+| Admin loan requests | ![Requests](docs/screenshots/05-requests.png) |
+| Admin dashboard | ![Dashboard](docs/screenshots/06-dashboard.png) |
+
+## Conclusions
+
+- Separating the Flutter client from the AdonisJS API allowed each part to evolve and be tested independently; the frontend only knows HTTP contracts.
+- Keeping business rules in services (not in the controller) made the critical logic — loan transitions and inventory locking — easy to locate, review and test.
+- Database transactions with row locks are essential: without them, two simultaneous approvals could lend more copies than exist.
+- Consuming an external API requires defensive design (timeouts, caching, rate spacing and controlled 503 errors) so that a third-party failure never breaks the local catalog.
+- Security must be enforced on the server: hashed passwords, token authentication, role checks per request and input validation; hiding buttons in the UI is only a convenience.
+
+## References
+
+AdonisJS. (n.d.). *AdonisJS documentation* (Version 6). https://docs.adonisjs.com/
+
+Flutter. (n.d.). *Flutter documentation*. Google. https://docs.flutter.dev/
+
+Internet Archive. (n.d.). *Open Library search API*. https://openlibrary.org/dev/docs/api/search
+
+Oracle. (n.d.). *MySQL 8.4 reference manual*. https://dev.mysql.com/doc/refman/8.4/en/
+
+SMART Device Study Guide. (2026). *Practice II: Digital Library Management System*. https://smart-device-study-guide.vercel.app/partial-3/practice-ii/
