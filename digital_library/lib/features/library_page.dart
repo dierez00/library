@@ -21,8 +21,17 @@ class _LibraryPageState extends State<LibraryPage> {
   }
   Future<void> load(String page) async {
     final path=switch(page){'Catalog'=>'/books','History'=>'/loans/me','Requests'=>'/loans','Users'=>'/users',_=>'/dashboard'};
-    final data=await api.call('GET',path);
+    final data=page=='Catalog'?await catalog():await api.call('GET',path);
     if(mounted)setState((){tab=page;items=data is List?data:[data];});
+  }
+  // GET /books is paginated ({data, meta}): read every page so the catalog stays complete.
+  Future<List<dynamic>> catalog() async {
+    final all=<dynamic>[];
+    for(var page=1;;page++){
+      final res=await api.call('GET','/books?page=$page&perPage=100');
+      all.addAll(res['data'] as List);
+      if(page>=(res['meta']['lastPage'] as int))return all;
+    }
   }
   Future<void> login() async {
     if(registering) await api.call('POST','/auth/register',{'fullName':name.text,'email':email.text,'password':password.text});
