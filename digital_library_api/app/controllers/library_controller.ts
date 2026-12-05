@@ -126,11 +126,15 @@ export default class LibraryController {
     }
   }
   async history({ auth }: HttpContext) {
-    return queries.loans(auth.user!.id)
+    return loans.list(auth.user!.id)
   }
   async loans(ctx: HttpContext) {
     if (!(await admin(ctx))) return ctx.response.forbidden({ message: 'Administrator required' })
-    return queries.loans()
+    return loans.list()
+  }
+  async overdue(ctx: HttpContext) {
+    if (!(await admin(ctx))) return ctx.response.forbidden({ message: 'Administrator required' })
+    return loans.overdue()
   }
   private async change(ctx: HttpContext, target: 'approved' | 'rejected' | 'returned') {
     if (!(await admin(ctx))) return ctx.response.forbidden({ message: 'Administrator required' })
@@ -153,11 +157,12 @@ export default class LibraryController {
   }
   async dashboard(ctx: HttpContext) {
     if (!(await admin(ctx))) return ctx.response.forbidden({ message: 'Administrator required' })
-    const [books, users, statuses] = await Promise.all([
+    const [books, users, statuses, overdue] = await Promise.all([
       db.from('books').count('* as total').first(),
       db.from('users').count('* as total').first(),
       db.from('loans').select('status').count('* as total').groupBy('status'),
+      loans.overdueCount(),
     ])
-    return { books: Number(books?.total), users: Number(users?.total), loans: statuses }
+    return { books: Number(books?.total), users: Number(users?.total), loans: statuses, overdue }
   }
 }
