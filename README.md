@@ -121,7 +121,7 @@ Each layer has one responsibility:
 │   │   ├── migrations/                # users, access tokens, library tables, book search indexes
 │   │   └── seeders/demo_seeder.ts
 │   ├── start/{routes,kernel,env}.ts
-│   ├── tests/unit/open_library.spec.ts
+│   ├── tests/unit/{open_library,book_list_validator,loan_service}.spec.ts
 │   └── .env.example
 └── digital_library/                   # Frontend (Flutter)
     ├── lib/
@@ -375,6 +375,8 @@ Cleartext HTTP is enabled only in the debug Android manifest; use HTTPS for depl
 cd digital_library_api && npm test && npm run typecheck && npm run lint
 cd digital_library && flutter analyze && flutter test
 ```
+
+Backend unit tests (Japa, 19 in total) cover the Open Library normalization, the catalog query validator (`book_list_validator.spec.ts`) and the overdue calculation (`loan_service.spec.ts`: overdue rules, `daysOverdue` rounding, returned and non-approved loans, string dates from the driver).
 
 API verification cases (executed against MySQL 8.4 with the demo seed):
 
