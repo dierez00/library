@@ -17,6 +17,7 @@ router
         router.get('/external-books/search', [Library, 'search'])
         router.post('/books/import', [Library, 'importBook'])
         router.post('/loans', [Library, 'requestLoan'])
+        router.get('/loans/overdue', [Library, 'overdue'])
         router.get('/loans/me', [Library, 'history'])
         router.get('/loans', [Library, 'loans'])
         router.patch('/loans/:id/approve', [Library, 'approve'])
