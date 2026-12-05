@@ -96,7 +96,7 @@ Each layer has one responsibility:
 - **Middleware** (`middleware.auth()`) rejects requests without a valid token (401).
 - **Controller** (`library_controller.ts`) checks the role, validates input and maps domain errors to HTTP codes.
 - **Validators** (`validators/library.ts`) reject invalid bodies and queries with 422.
-- **Services** hold business rules: `loan_service.ts` (transactions, row locks, state transitions) and `open_library_service.ts` (external calls, cache, rate spacing, timeouts).
+- **Services** hold business rules: `loan_service.ts` (transactions, row locks, state transitions, computed overdue status) and `open_library_service.ts` (external calls, cache, rate spacing, timeouts).
 - **Queries / Models** encapsulate database access.
 
 ### Directory tree
@@ -176,6 +176,7 @@ Copies are interchangeable and tracked as a quantity. Approving a loan locks the
 - Import a book from Open Library into the local catalog, rejecting duplicates (409).
 - Loan workflow: request → approve / reject → return, with a 14-day due date.
 - Duplicate-request protection (409) and inventory protection (409 *No copies available*).
+- Overdue loans: a loan is overdue when it is `approved`, `due_at` is in the past and `returned_at` is null. "Overdue" is computed on every request, never stored as a status. Loan lists show `isOverdue` and `daysOverdue`, administrators get an overdue report, and a student with an overdue loan cannot request another one (409 *You have overdue loans*).
 - Personal loan history for students; global loan list, users list and dashboard for administrators.
 
 ## Installation and configuration
@@ -295,13 +296,14 @@ Base URL: `http://localhost:3333/api`. Private routes require `Authorization: Be
 | PATCH | `/books/:id` | Edit a book (copies ≥ active loans) | Administrator |
 | GET | `/external-books/search?q=` | Search Open Library | Authenticated |
 | POST | `/books/import` | Import an Open Library work (`key`, `copies`) | Administrator |
-| POST | `/loans` | Request a loan (`bookId`) | Student |
-| GET | `/loans/me` | Own loan history | Student |
-| GET | `/loans` | All loans | Administrator |
+| POST | `/loans` | Request a loan (`bookId`); 409 *You have overdue loans* if the student has any overdue loan | Student |
+| GET | `/loans/me` | Own loan history, each loan with computed `isOverdue` and `daysOverdue` | Student |
+| GET | `/loans` | All loans, each with computed `isOverdue` and `daysOverdue` | Administrator |
+| GET | `/loans/overdue` | Overdue loans with user, book, `dueAt` and `daysOverdue` (most late first) | Administrator |
 | PATCH | `/loans/:id/approve` | Approve a pending loan | Administrator |
 | PATCH | `/loans/:id/reject` | Reject a pending loan | Administrator |
 | POST | `/loans/:id/return` | Register a return | Administrator |
-| GET | `/dashboard` | Totals of books, users and loans by status | Administrator |
+| GET | `/dashboard` | Totals of books, users, loans by status and `overdue` count | Administrator |
 
 **`GET /books` query parameters** (all optional, validated with VineJS):
 
@@ -332,7 +334,9 @@ curl -X POST http://localhost:3333/api/auth/login \
   -d '{"email":"student@library.test","password":"DemoStudent123!"}'
 ```
 
-Error codes: `401` missing/invalid token · `403` wrong role · `404` not found · `409` duplicate or no copies · `422` validation · `503` Open Library unavailable.
+Overdue rules: a loan is overdue when `status = approved`, `due_at < now` and `returned_at IS NULL`; no extra status is stored in the database. `daysOverdue` counts whole days past `due_at`, with a minimum of 1 once overdue, and is `0` otherwise. Overdue loans keep counting under `approved` in the dashboard's `loans` totals; `overdue` is a subset of them.
+
+Error codes: `401` missing/invalid token · `403` wrong role · `404` not found · `409` duplicate, no copies or overdue loans · `422` validation · `503` Open Library unavailable.
 
 ## Running the backend and frontend
 
@@ -384,6 +388,13 @@ API verification cases (executed against MySQL 8.4 with the demo seed):
 | Inventory | Approve 2 loans for a 1-copy book | 200 then 409 | 200, 409 *No copies available* |
 | Return | Approved loan | Returned and capacity freed | 200 returned; next approval 200 |
 | Privacy | Student `GET /loans` | 403 | 403 |
+| Overdue fields | Approved loan with `due_at` forced 3 days in the past (`UPDATE loans SET due_at = NOW() - INTERVAL 3 DAY`), `GET /loans/me` and `GET /loans` | `isOverdue: true`, `daysOverdue: 3` | 200, `isOverdue: true`, `daysOverdue: 3` |
+| Overdue report | Admin `GET /loans/overdue` | List with user, book and days late | 200, 1 loan with user, book, `dueAt`, `daysOverdue: 3` |
+| Overdue report privacy | Student `GET /loans/overdue` | 403 | 403 *Administrator required* |
+| Overdue blocks requests | Student with an overdue loan, `POST /loans` for another book | 409 | 409 *You have overdue loans* |
+| Overdue in dashboard | Admin `GET /dashboard` with 1 overdue loan | `overdue: 1` | 200, `overdue: 1` |
+| Overdue cleared | Return the overdue loan, then `POST /loans` again | `overdue: 0`, then 201 | 200 returned, `overdue: 0`, 201 |
+| Not overdue | Pending or returned loans in `GET /loans/me` | `isOverdue: false`, `daysOverdue: 0` | 200, `false` / `0` |
 | Logout | `POST /auth/logout`, then `/users/me` | 204 then 401 | 204, 401 |
 | Catalog search + pagination | `GET /books?q=hobbit&page=2` | Page 2 of title/author matches | 200, 4 rows, `meta` `{total: 24, page: 2, perPage: 20, lastPage: 2}` |
 | Pagination validation | `page=0`, `page=abc`, `perPage=101` | 422 | 422 with field error |
