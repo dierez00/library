@@ -1,73 +1,247 @@
 import 'package:flutter/material.dart';
+
 import '../core/api.dart';
-class LibraryPage extends StatefulWidget {
-  final Api api;
-  const LibraryPage({super.key,required this.api});
-  @override State<LibraryPage> createState()=>_LibraryPageState();
+import 'admin/book_editor_dialog.dart';
+import 'admin/dashboard_screen.dart';
+import 'admin/users_screen.dart';
+import 'auth/auth_screen.dart';
+import 'catalog/catalog_screen.dart';
+import 'catalog/external_search_screen.dart';
+import 'loans/history_screen.dart';
+import 'loans/requests_screen.dart';
+
+enum _Section {
+  catalog('Catalog'),
+  history('History'),
+  requests('Requests'),
+  users('Users'),
+  dashboard('Dashboard'),
+  externalSearch('External search');
+
+  const _Section(this.label);
+
+  final String label;
 }
+
+class LibraryPage extends StatefulWidget {
+  const LibraryPage({super.key, required this.api});
+
+  final Api api;
+
+  @override
+  State<LibraryPage> createState() => _LibraryPageState();
+}
+
 class _LibraryPageState extends State<LibraryPage> {
-  final email=TextEditingController(), password=TextEditingController(), name=TextEditingController(), search=TextEditingController();
-  Map<String,dynamic>? user;
-  List<dynamic> items=[];
-  String tab='Catalog';
-  String? error;
-  bool busy=false, registering=false;
-  Api get api=>widget.api;
-  @override void dispose(){email.dispose();password.dispose();name.dispose();search.dispose();super.dispose();}
-  Future<void> run(Future<void> Function() action) async {
-    if(busy)return;
-    setState((){busy=true;error=null;});
-    try{await action();}catch(e){if(mounted)setState(()=>error=e.toString());}finally{if(mounted)setState(()=>busy=false);}
+  final _externalSearch = TextEditingController();
+  Map<String, dynamic>? _user;
+  _Section _section = _Section.catalog;
+  String _externalQuery = '';
+  String? _actionError;
+  bool _busy = false;
+  int _sectionVersion = 0;
+
+  bool get _isAdmin => _user?['role'] == 'admin';
+
+  @override
+  void dispose() {
+    _externalSearch.dispose();
+    super.dispose();
   }
-  Future<void> load(String page) async {
-    final path=switch(page){'Catalog'=>'/books','History'=>'/loans/me','Requests'=>'/loans','Users'=>'/users',_=>'/dashboard'};
-    final data=page=='Catalog'?await catalog():await api.call('GET',path);
-    if(mounted)setState((){tab=page;items=data is List?data:[data];});
-  }
-  // GET /books is paginated ({data, meta}): read every page so the catalog stays complete.
-  Future<List<dynamic>> catalog() async {
-    final all=<dynamic>[];
-    for(var page=1;;page++){
-      final res=await api.call('GET','/books?page=$page&perPage=100');
-      all.addAll(res['data'] as List);
-      if(page>=(res['meta']['lastPage'] as int))return all;
+
+  Future<void> _runAction(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _actionError = null;
+    });
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) setState(() => _actionError = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
-  Future<void> login() async {
-    if(registering) await api.call('POST','/auth/register',{'fullName':name.text,'email':email.text,'password':password.text});
-    final data=await api.call('POST','/auth/login',{'email':email.text,'password':password.text});
-    api.token=data['token'];
-    final profile=await api.call('GET','/users/me');
-    if(mounted)setState(()=>user=Map<String,dynamic>.from(profile));
-    await load('Catalog');
+
+  void _open(_Section section) {
+    if (!mounted) return;
+    setState(() {
+      _sectionVersion++;
+      _section = section;
+      _actionError = null;
+    });
   }
-  bool get admin=>user?['role']=='admin';
-  Future<void> find() async {
-    final data=await api.call('GET','/external-books/search?q=${Uri.encodeQueryComponent(search.text)}');
-    if(mounted)setState((){tab='External search';items=data;});
+
+  void _searchOpenLibrary() {
+    if (_busy) return;
+    setState(() {
+      _externalQuery = _externalSearch.text;
+      _section = _Section.externalSearch;
+      _sectionVersion++;
+      _actionError = null;
+    });
   }
-  Future<void> editBook([Map? book]) async {
-    final title=TextEditingController(text:book?['title']?.toString()),author=TextEditingController(text:book?['author']?.toString()),copies=TextEditingController(text:book?['copies']?.toString()??'1');
-    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Book details'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:title,decoration:const InputDecoration(labelText:'Title')),TextField(controller:author,decoration:const InputDecoration(labelText:'Author')),TextField(controller:copies,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Copies'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Save'))]));
-    final body={'title':title.text,'author':author.text,'copies':int.tryParse(copies.text)??0};title.dispose();author.dispose();copies.dispose();
-    if(ok==true)await run(()async{await api.call(book==null?'POST':'PATCH',book==null?'/books':'/books/${book['id']}',body);await load('Catalog');});
+
+  Future<void> _logout() => _runAction(() async {
+        await widget.api.call('POST', '/auth/logout');
+        if (!mounted) return;
+        widget.api.token = null;
+        _externalSearch.clear();
+        setState(() {
+          _user = null;
+          _section = _Section.catalog;
+        });
+      });
+
+  Future<void> _editBook([Map<String, dynamic>? book]) async {
+    final details = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => BookEditorDialog(book: book),
+    );
+    if (!mounted || details == null) return;
+
+    await _runAction(() async {
+      final api = widget.api;
+      if (book == null) {
+        await api.call('POST', '/books', details);
+      } else {
+        await api.call('PATCH', '/books/${book['id']}', details);
+      }
+      _open(_Section.catalog);
+    });
   }
-  Widget tile(Map item){
-    final cover=item['cover_url']??item['coverUrl'];
-    final id=item['id'];
-    return Card(child:Padding(padding:const EdgeInsets.all(12),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      if(tab=='Catalog'||tab=='External search') SizedBox(width:64,height:96,child:cover==null?const Icon(Icons.menu_book,size:40):Image.network(cover.toString(),fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.menu_book))),
-      const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text((item['title']??item['full_name']??'Overview').toString(),style:Theme.of(context).textTheme.titleMedium),Text((item['author']??item['status']??item['email']??item.toString()).toString()),
-      if(tab=='Catalog'&&!admin) TextButton(onPressed:busy?null:()=>run(()async{await api.call('POST','/loans',{'bookId':id});await load('History');}),child:const Text('Request loan')),
-      if(tab=='Catalog'&&admin)TextButton(onPressed:busy?null:()=>editBook(item),child:const Text('Edit')),
-      if(tab=='External search'&&admin)TextButton(onPressed:busy?null:()=>run(()async{await api.call('POST','/books/import',{'key':item['key'],'copies':1});await load('Catalog');}),child:const Text('Import one copy')),
-      if(tab=='Requests'&&item['status']=='pending')Wrap(children:[TextButton(onPressed:busy?null:()=>run(()async{await api.call('PATCH','/loans/$id/approve');await load('Requests');}),child:const Text('Approve')),TextButton(onPressed:busy?null:()=>run(()async{await api.call('PATCH','/loans/$id/reject');await load('Requests');}),child:const Text('Reject'))]),
-      if(tab=='Requests'&&item['status']=='approved')TextButton(onPressed:busy?null:()=>run(()async{await api.call('POST','/loans/$id/return');await load('Requests');}),child:const Text('Register return')),
-    ]))])));
+
+  Widget _sectionBody() {
+    final api = widget.api;
+    return switch (_section) {
+      _Section.catalog => CatalogScreen(
+          api: api,
+          isAdmin: _isAdmin,
+          busy: _busy,
+          reloadVersion: _sectionVersion,
+          onEditBook: _editBook,
+          onLoanRequested: () => _open(_Section.history),
+          runAction: _runAction,
+        ),
+      _Section.history => HistoryScreen(api: api),
+      _Section.requests => RequestsScreen(
+          api: api,
+          busy: _busy,
+          runAction: _runAction,
+        ),
+      _Section.users => UsersScreen(api: api),
+      _Section.dashboard => DashboardScreen(api: api),
+      _Section.externalSearch => ExternalSearchScreen(
+          api: api,
+          query: _externalQuery,
+          isAdmin: _isAdmin,
+          busy: _busy,
+          onBookImported: () => _open(_Section.catalog),
+          runAction: _runAction,
+        ),
+    };
   }
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Digital Library'),actions:[if(user!=null)IconButton(icon:const Icon(Icons.logout),onPressed:busy?null:()=>run(()async{await api.call('POST','/auth/logout');api.token=null;setState(()=>user=null);}))]),body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:850),child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[
-    if(busy)const LinearProgressIndicator(),if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
-    if(user==null)...[const Spacer(),const Icon(Icons.auto_stories,size:80),Text('Your next chapter',style:Theme.of(context).textTheme.headlineMedium),if(registering)TextField(controller:name,decoration:const InputDecoration(labelText:'Full name')),TextField(controller:email,decoration:const InputDecoration(labelText:'Email')),TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Password')),const SizedBox(height:16),FilledButton(onPressed:busy?null:()=>run(login),child:Text(registering?'Register':'Sign in')),TextButton(onPressed:busy?null:()=>setState(()=>registering=!registering),child:Text(registering?'Back to login':'Create student account')),const Spacer()]
-    else...[Align(alignment:Alignment.centerLeft,child:Text('Welcome, ${user!['full_name']}',style:Theme.of(context).textTheme.headlineSmall)),Wrap(spacing:8,children:[for(final page in ['Catalog','History',if(admin)...['Requests','Users','Dashboard']]) ChoiceChip(label:Text(page),selected:tab==page,onSelected:busy?null:(_)=>run(()=>load(page))),if(admin)ActionChip(label:const Text('Add book'),onPressed:busy?null:()=>editBook())]),Row(children:[Expanded(child:TextField(controller:search,decoration:const InputDecoration(labelText:'Search Open Library'),onSubmitted:(_)=>run(find))),IconButton(onPressed:busy?null:()=>run(find),icon:const Icon(Icons.search))]),const SizedBox(height:12),Expanded(child:items.isEmpty?const Center(child:Text('No records found')):ListView.builder(itemCount:items.length,itemBuilder:(_,i)=>tile(items[i] as Map)))]
-  ]))))));
+
+  Widget _signedInBody() {
+    final sections = [
+      _Section.catalog,
+      _Section.history,
+      if (_isAdmin) ...[_Section.requests, _Section.users, _Section.dashboard],
+    ];
+
+    return Column(
+      children: [
+        if (_busy) const LinearProgressIndicator(),
+        if (_actionError case final error?)
+          Text(
+            error,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Welcome, ${_user!['full_name']}',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final section in sections)
+              ChoiceChip(
+                label: Text(section.label),
+                selected: _section == section,
+                onSelected: _busy ? null : (_) => _open(section),
+              ),
+            if (_isAdmin)
+              ActionChip(
+                label: const Text('Add book'),
+                onPressed: _busy ? null : _editBook,
+              ),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _externalSearch,
+                decoration: const InputDecoration(
+                  labelText: 'Search Open Library',
+                ),
+                onSubmitted: (_) => _searchOpenLibrary(),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Search Open Library',
+              onPressed: _busy ? null : _searchOpenLibrary,
+              icon: const Icon(Icons.search),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: KeyedSubtree(
+            key: _section == _Section.catalog
+                ? const ValueKey(_Section.catalog)
+                : ValueKey(_sectionVersion),
+            child: _sectionBody(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Digital Library'),
+        actions: [
+          if (_user != null)
+            IconButton(
+              tooltip: 'Sign out',
+              onPressed: _busy ? null : _logout,
+              icon: const Icon(Icons.logout),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 850),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: _user == null
+                  ? AuthScreen(
+                      api: widget.api,
+                      onSignedIn: (user) => setState(() => _user = user),
+                    )
+                  : _signedInBody(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
