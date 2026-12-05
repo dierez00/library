@@ -11,6 +11,7 @@ import {
   bookValidator,
   importValidator,
   searchValidator,
+  bookListValidator,
   loanValidator,
 } from '#validators/library'
 const external = new OpenLibraryService()
@@ -49,8 +50,8 @@ export default class LibraryController {
     if (!(await admin(ctx))) return ctx.response.forbidden({ message: 'Administrator required' })
     return db.from('users').select('id', 'full_name', 'email', 'role').limit(200)
   }
-  async books() {
-    return queries.books()
+  async books({ request }: HttpContext) {
+    return queries.books(await request.validateUsing(bookListValidator))
   }
   async book({ params, response }: HttpContext) {
     const book = await db.from('books').where('id', params.id).first()

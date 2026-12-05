@@ -28,6 +28,13 @@ export const importValidator = vine.compile(
 export const searchValidator = vine.compile(
   vine.object({ q: vine.string().trim().minLength(2).maxLength(100) })
 )
+export const bookListValidator = vine.compile(
+  vine.object({
+    q: vine.string().trim().maxLength(100).optional(),
+    page: vine.number().withoutDecimals().min(1).max(10000).optional(),
+    perPage: vine.number().withoutDecimals().min(1).max(100).optional(),
+  })
+)
 export const loanValidator = vine.compile(
   vine.object({ bookId: vine.number().withoutDecimals().min(1) })
 )

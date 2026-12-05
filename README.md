@@ -118,7 +118,7 @@ Each layer has one responsibility:
 │   │   └── validators/library.ts
 │   ├── config/{cors,database,auth}.ts
 │   ├── database/
-│   │   ├── migrations/                # users, access tokens, library tables
+│   │   ├── migrations/                # users, access tokens, library tables, book search indexes
 │   │   └── seeders/demo_seeder.ts
 │   ├── start/{routes,kernel,env}.ts
 │   ├── tests/unit/open_library.spec.ts
@@ -261,6 +261,15 @@ Migrations, in order:
 1. `create_users_table` (starter)
 2. `create_access_tokens_table` (starter)
 3. `create_library_tables` — adds `users.role` (default `student`), `books` and `loans` with foreign keys and indexes.
+4. `add_search_indexes_to_books_table` — adds `books_title_index` and `books_author_index` (catalog sorting and search).
+
+The demo seeder also loads 37 fictional books for testing search and pagination (`q=hobbit` matches 24, so with the default `perPage=20` it spans two pages).
+
+To rebuild the schema and demo data from scratch (local only):
+
+```bash
+node ace migration:fresh --seed
+```
 
 Local-only demo accounts created by the seeder (refused when `NODE_ENV=production`):
 
@@ -280,7 +289,7 @@ Base URL: `http://localhost:3333/api`. Private routes require `Authorization: Be
 | POST | `/auth/logout` | Revoke the current token | Authenticated |
 | GET | `/users/me` | Current user profile | Authenticated |
 | GET | `/users` | List users | Administrator |
-| GET | `/books` | List local catalog (max 200) | Authenticated |
+| GET | `/books?q=&page=&perPage=` | Search and paginate the local catalog (see below) | Authenticated |
 | GET | `/books/:id` | Book detail | Authenticated |
 | POST | `/books` | Create a book | Administrator |
 | PATCH | `/books/:id` | Edit a book (copies ≥ active loans) | Administrator |
@@ -293,6 +302,27 @@ Base URL: `http://localhost:3333/api`. Private routes require `Authorization: Be
 | PATCH | `/loans/:id/reject` | Reject a pending loan | Administrator |
 | POST | `/loans/:id/return` | Register a return | Administrator |
 | GET | `/dashboard` | Totals of books, users and loans by status | Administrator |
+
+**`GET /books` query parameters** (all optional, validated with VineJS):
+
+| Param | Type | Default | Rules |
+|-------|------|---------|-------|
+| `q` | string | — | Trimmed, max 100 chars. Case-insensitive `LIKE` match on `title` **or** `author`; `%` and `_` are matched literally. Empty means no filter. |
+| `page` | integer | `1` | 1–10000 |
+| `perPage` | integer | `20` | 1–100 |
+
+Results are sorted by title (then id) and wrapped in a pagination envelope. A page past `lastPage` returns an empty `data` array. Invalid params return `422`.
+
+```bash
+curl "http://localhost:3333/api/books?q=hobbit&page=2" -H "Authorization: Bearer <token>"
+```
+
+```json
+{
+  "data": [{ "id": 21, "title": "Tales from Hobbit Hollow, Vol. 20", "author": "Ada Brightwater", "copies": 4, "...": "..." }],
+  "meta": { "total": 24, "page": 2, "perPage": 20, "lastPage": 2 }
+}
+```
 
 Example:
 
@@ -355,21 +385,26 @@ API verification cases (executed against MySQL 8.4 with the demo seed):
 | Return | Approved loan | Returned and capacity freed | 200 returned; next approval 200 |
 | Privacy | Student `GET /loans` | 403 | 403 |
 | Logout | `POST /auth/logout`, then `/users/me` | 204 then 401 | 204, 401 |
+| Catalog search + pagination | `GET /books?q=hobbit&page=2` | Page 2 of title/author matches | 200, 4 rows, `meta` `{total: 24, page: 2, perPage: 20, lastPage: 2}` |
+| Pagination validation | `page=0`, `page=abc`, `perPage=101` | 422 | 422 with field error |
+| Flutter catalog | Student and admin Catalog tab | All books listed | 37 books in one request (`perPage=100`) |
 
 ## Screenshots
 
-Captured from the Flutter Web build (`flutter run -d web-server --web-port=8080`) against the local API and MySQL with the demo seed.
+Captured from the Flutter Web build (`flutter run -d web-server --web-port=8080`) against the local API and MySQL with the demo seed. The two API captures are the real JSON responses of `GET /api/books` shown in Chrome.
 
 | Screen | Capture |
 |--------|---------|
 | Login | ![Login](docs/screenshots/01-login.jpg) |
-| Student catalog (local inventory with Open Library cover) | ![Catalog](docs/screenshots/02-catalog.jpg) |
+| Student catalog (paginated local inventory, demo seed) | ![Catalog](docs/screenshots/02-catalog.jpg) |
 | Student Open Library search | ![Search](docs/screenshots/03-search.jpg) |
 | Student loan history | ![History](docs/screenshots/04-history.jpg) |
-| Administrator catalog with edit actions | ![Admin catalog](docs/screenshots/05-admin-catalog.jpg) |
+| Administrator catalog with edit actions (demo seed) | ![Admin catalog](docs/screenshots/05-admin-catalog.jpg) |
 | Administrator loan requests (approve / reject / return) | ![Requests](docs/screenshots/06-requests.jpg) |
 | Administrator dashboard | ![Dashboard](docs/screenshots/07-dashboard.jpg) |
 | Administrator Open Library import | ![Import](docs/screenshots/08-admin-import.jpg) |
+| API: catalog search and pagination (`GET /books?q=hobbit&page=2`) | ![Catalog search and pagination](docs/screenshots/09-api-books-pagination.jpg) |
+| API: invalid query param rejected with 422 (`perPage=101`) | ![Pagination validation](docs/screenshots/10-api-books-validation.jpg) |
 
 ## Conclusions
 
