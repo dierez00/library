@@ -385,21 +385,26 @@ API verification cases (executed against MySQL 8.4 with the demo seed):
 | Return | Approved loan | Returned and capacity freed | 200 returned; next approval 200 |
 | Privacy | Student `GET /loans` | 403 | 403 |
 | Logout | `POST /auth/logout`, then `/users/me` | 204 then 401 | 204, 401 |
+| Catalog search + pagination | `GET /books?q=hobbit&page=2` | Page 2 of title/author matches | 200, 4 rows, `meta` `{total: 24, page: 2, perPage: 20, lastPage: 2}` |
+| Pagination validation | `page=0`, `page=abc`, `perPage=101` | 422 | 422 with field error |
+| Flutter catalog | Student and admin Catalog tab | All books listed | 37 books in one request (`perPage=100`) |
 
 ## Screenshots
 
-Captured from the Flutter Web build (`flutter run -d web-server --web-port=8080`) against the local API and MySQL with the demo seed.
+Captured from the Flutter Web build (`flutter run -d web-server --web-port=8080`) against the local API and MySQL with the demo seed. The two API captures are the real JSON responses of `GET /api/books` shown in Chrome.
 
 | Screen | Capture |
 |--------|---------|
 | Login | ![Login](docs/screenshots/01-login.jpg) |
-| Student catalog (local inventory with Open Library cover) | ![Catalog](docs/screenshots/02-catalog.jpg) |
+| Student catalog (paginated local inventory, demo seed) | ![Catalog](docs/screenshots/02-catalog.jpg) |
 | Student Open Library search | ![Search](docs/screenshots/03-search.jpg) |
 | Student loan history | ![History](docs/screenshots/04-history.jpg) |
-| Administrator catalog with edit actions | ![Admin catalog](docs/screenshots/05-admin-catalog.jpg) |
+| Administrator catalog with edit actions (demo seed) | ![Admin catalog](docs/screenshots/05-admin-catalog.jpg) |
 | Administrator loan requests (approve / reject / return) | ![Requests](docs/screenshots/06-requests.jpg) |
 | Administrator dashboard | ![Dashboard](docs/screenshots/07-dashboard.jpg) |
 | Administrator Open Library import | ![Import](docs/screenshots/08-admin-import.jpg) |
+| API: catalog search and pagination (`GET /books?q=hobbit&page=2`) | ![Catalog search and pagination](docs/screenshots/09-api-books-pagination.jpg) |
+| API: invalid query param rejected with 422 (`perPage=101`) | ![Pagination validation](docs/screenshots/10-api-books-validation.jpg) |
 
 ## Conclusions
 
