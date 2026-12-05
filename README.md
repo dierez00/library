@@ -118,7 +118,7 @@ Each layer has one responsibility:
 │   │   └── validators/library.ts
 │   ├── config/{cors,database,auth}.ts
 │   ├── database/
-│   │   ├── migrations/                # users, access tokens, library tables
+│   │   ├── migrations/                # users, access tokens, library tables, book search indexes
 │   │   └── seeders/demo_seeder.ts
 │   ├── start/{routes,kernel,env}.ts
 │   ├── tests/unit/open_library.spec.ts
@@ -261,6 +261,15 @@ Migrations, in order:
 1. `create_users_table` (starter)
 2. `create_access_tokens_table` (starter)
 3. `create_library_tables` — adds `users.role` (default `student`), `books` and `loans` with foreign keys and indexes.
+4. `add_search_indexes_to_books_table` — adds `books_title_index` and `books_author_index` (catalog sorting and search).
+
+The demo seeder also loads 37 fictional books for testing search and pagination (`q=hobbit` matches 24, so with the default `perPage=20` it spans two pages).
+
+To rebuild the schema and demo data from scratch (local only):
+
+```bash
+node ace migration:fresh --seed
+```
 
 Local-only demo accounts created by the seeder (refused when `NODE_ENV=production`):
 
@@ -280,7 +289,7 @@ Base URL: `http://localhost:3333/api`. Private routes require `Authorization: Be
 | POST | `/auth/logout` | Revoke the current token | Authenticated |
 | GET | `/users/me` | Current user profile | Authenticated |
 | GET | `/users` | List users | Administrator |
-| GET | `/books` | List local catalog (max 200) | Authenticated |
+| GET | `/books?q=&page=&perPage=` | Search and paginate the local catalog (see below) | Authenticated |
 | GET | `/books/:id` | Book detail | Authenticated |
 | POST | `/books` | Create a book | Administrator |
 | PATCH | `/books/:id` | Edit a book (copies ≥ active loans) | Administrator |
@@ -293,6 +302,27 @@ Base URL: `http://localhost:3333/api`. Private routes require `Authorization: Be
 | PATCH | `/loans/:id/reject` | Reject a pending loan | Administrator |
 | POST | `/loans/:id/return` | Register a return | Administrator |
 | GET | `/dashboard` | Totals of books, users and loans by status | Administrator |
+
+**`GET /books` query parameters** (all optional, validated with VineJS):
+
+| Param | Type | Default | Rules |
+|-------|------|---------|-------|
+| `q` | string | — | Trimmed, max 100 chars. Case-insensitive `LIKE` match on `title` **or** `author`; `%` and `_` are matched literally. Empty means no filter. |
+| `page` | integer | `1` | 1–10000 |
+| `perPage` | integer | `20` | 1–100 |
+
+Results are sorted by title (then id) and wrapped in a pagination envelope. A page past `lastPage` returns an empty `data` array. Invalid params return `422`.
+
+```bash
+curl "http://localhost:3333/api/books?q=hobbit&page=2" -H "Authorization: Bearer <token>"
+```
+
+```json
+{
+  "data": [{ "id": 21, "title": "Tales from Hobbit Hollow, Vol. 20", "author": "Ada Brightwater", "copies": 4, "...": "..." }],
+  "meta": { "total": 24, "page": 2, "perPage": 20, "lastPage": 2 }
+}
+```
 
 Example:
 
