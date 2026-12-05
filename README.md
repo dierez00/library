@@ -371,6 +371,18 @@ Cleartext HTTP is enabled only in the debug Android manifest; use HTTPS for depl
 
 ## Testing and verification
 
+The functional suite uses a dedicated MySQL database named `digital_library_test`.
+Create it and a `library_test` user with password `test_only_password` and full
+permissions on that database only. Copy `digital_library_api/.env.example` to
+`digital_library_api/.env.test` and set `NODE_ENV=test`, `DB_DATABASE=digital_library_test`,
+`DB_USER=library_test`, `DB_PASSWORD=test_only_password`, and a test-only `APP_KEY`.
+Set `DB_PORT` to the port exposed by the test database (for example, `3307` if
+port `3306` is already in use). Use Node.js 22 for the backend test runner.
+Run migrations with `NODE_ENV=test node ace migration:run` before running tests.
+The functional suite deletes data from this database; never point it at real data.
+Open Library responses are mocked. `npm test` runs unit and functional suites;
+`flutter test` runs the frontend suite.
+
 ```bash
 cd digital_library_api && npm test && npm run typecheck && npm run lint
 cd digital_library && flutter analyze && flutter test
